@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
     const result = await analyzeRepo(url, fresh)
     if (!result.stored) countFresh(ip)
     return ok(ip, {
-      version: "1.2",
+      version: "1.3",
       repository: result.meta,
       commit: result.meta.commit ?? null,
       readAt: result.stored?.readAt ?? new Date().toISOString(),

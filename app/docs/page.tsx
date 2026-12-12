@@ -206,7 +206,7 @@ export default function DocsPage() {
           <Section id="response" title="Response Schema">
             <CodeBlock lang="json" code={`{
   "ok": true,
-  "version": "1.2",
+  "version": "1.3",
   "repository": { "owner": "signalapp", "repo": "Signal-Android", "platform": "GitHub", "language": "Kotlin", "stars": 26000, "license": "AGPL-3.0", "commit": "3f2a…" },
   "commit": "3f2a…",
   "readAt": "2026-11-08T07:17:00.000Z",
@@ -217,7 +217,7 @@ export default function DocsPage() {
     "dataFlowSummary": "…",
     "modules": [{ "name": "…", "path": "…", "description": "…", "sourceSnippet": "…" }],
     "hai": { "I": { "score": 4, "finding": "…" }, "II": { "score": 3, "finding": "…" }, "VIII": { "score": 2, "finding": "…" } },
-    "ml": { "detected": true, "summary": "…", "models": [{ "name": "…", "use": "…", "huggingFace": "owner/model", "hub": { "cardPresent": true, "license": "apache-2.0", "task": "text-classification", "url": "https://huggingface.co/owner/model" } }], "modelCard": { "present": false, "gaps": "…" } },
+    "ml": { "detected": true, "summary": "…", "models": [{ "name": "…", "use": "…", "huggingFace": "owner/model", "hub": { "cardPresent": true, "license": "apache-2.0", "task": "text-classification", "url": "https://huggingface.co/owner/model" } }], "modelCard": { "present": false, "gaps": "…" }, "cards": [{ "kind": "model", "id": "owner/model", "source": "https://huggingface.co/owner/model", "found": true, "summary": "5 of 7 points stated, 1 missing.", "points": { "intendedUse": { "state": "stated", "quote": "…" }, "outOfScope": { "state": "missing" }, "trainingData": { "state": "vague", "quote": "…", "note": "No dataset named" }, "evaluation": { "state": "stated", "byGroup": false, "quote": "…" }, "limitations": { "state": "vague", "note": "Boilerplate: names no specific limit or group" }, "license": { "state": "stated", "note": "apache-2.0" }, "baseModel": { "state": "stated", "note": "owner/base" } }, "againstCode": ["…"], "files": [{ "file": "pytorch_model.bin", "format": "bin (PyTorch pickle)", "runsCode": "likely", "why": "…" }] }], "haiFacts": ["…"] },
     "uxEthics": { "signals": [{ "pattern": "pre-checked-consent", "description": "…", "severity": "high" }], "summary": "…" },
     "platformContext": "…",
     "overallVerdict": "…"
@@ -376,7 +376,7 @@ https.get(url, (res) => {
           {/* FOOTER */}
           <div style={{ paddingTop: "40px", borderTop: `1px solid ${S.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px" }}>
             <div style={{ fontSize: "13px", color: S.dim }}>
-              IRIS code API v1.2 · powered by Claude · an <a href="https://omaro.org" style={{ color: S.slate, textDecoration: "none" }}>OMARO PBC</a> product
+              IRIS code API v1.3 · powered by Claude · an <a href="https://omaro.org" style={{ color: S.slate, textDecoration: "none" }}>OMARO PBC</a> product
             </div>
             <a href="https://omaro.org" style={{ fontSize: "13px", color: S.muted, textDecoration: "none", letterSpacing: "0.04em" }}>OMARO</a>
           </div>

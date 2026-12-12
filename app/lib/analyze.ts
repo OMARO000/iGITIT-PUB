@@ -8,6 +8,7 @@
 import { BudgetReached, MODEL, callModelJson } from "./model"
 import { checkChanges } from "./changes"
 import { mlHints, withHuggingFace } from "./ml"
+import { haiFacts, readCards } from "./modelcard"
 import { RateLimited } from "./limits"
 import { headCommit, parseRepo, readRepo, repoKey, type RepoRef } from "./repo"
 import { getReading, latestReading, putReading } from "./store"
@@ -133,6 +134,7 @@ export async function analyzeRepo(url: string, allowFresh = true): Promise<Analy
   }
   const analysis = answer.value
   analysis.ml = await withHuggingFace(analysis.ml as Parameters<typeof withHuggingFace>[0])
+  await addCards(analysis, prepared)
   const result = { analysis, meta: { ...prepared.meta, commit: prepared.meta.commit ?? commit } }
   await putReading("analysis", key, repo, String(prepared.meta.commit ?? commit), answer.model, result, answer.costUsd)
   return result
@@ -154,7 +156,7 @@ export async function carryForward(ref: RepoRef, key: string, repo: string, comm
 }
 
 /** Reads the repository and builds the model's message. Shared with the nightly pre-reads. */
-export async function prepare(ref: RepoRef): Promise<{ meta: Record<string, unknown>; userMessage: string }> {
+export async function prepare(ref: RepoRef): Promise<{ meta: Record<string, unknown>; userMessage: string; filePaths: string[]; files: Record<string, string>; hints: ReturnType<typeof mlHints> }> {
   const data = await readRepo(ref)
   const files = data.files as Record<string, string>
   if (!Object.keys(files).length) throw new NotARepo("No readable files in this repository")
@@ -182,7 +184,25 @@ FILE CONTENTS:
 ${fileContentsStr}
 
 Return the complete JSON analysis now.`
-  return { meta, userMessage }
+  return { meta, userMessage, filePaths: data.filePaths, files, hints }
+}
+
+/**
+ * Reads the model and dataset cards (decision 440, spec A13) when the code works with machine learning, and adds
+ * them to the reading with their HAI pillar I facts. Fixed rules, no model call; a failed lookup leaves the reading as it was.
+ */
+export async function addCards(analysis: Record<string, unknown>, prepared: { filePaths: string[]; files: Record<string, string>; hints: ReturnType<typeof mlHints> }): Promise<void> {
+  const ml = (analysis.ml ?? {}) as { detected?: boolean; models?: { huggingFace?: string }[]; cards?: unknown; haiFacts?: string[] }
+  const { hints } = prepared
+  if (!ml.detected && !hints.weights.length && !hints.huggingFace.length) return
+  const hf = [...new Set([...hints.huggingFace, ...(ml.models ?? []).map((m) => m.huggingFace?.trim() ?? "").filter(Boolean)])]
+  try {
+    const cards = await readCards({ filePaths: prepared.filePaths, files: prepared.files, huggingFace: hf })
+    if (!cards.length) return
+    ml.cards = cards
+    ml.haiFacts = haiFacts(cards)
+    analysis.ml = ml
+  } catch { /* the reading stands without its cards */ }
 }
 
 export { MODEL }
