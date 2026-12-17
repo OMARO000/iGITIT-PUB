@@ -178,3 +178,44 @@ describe("finding cards", () => {
     expect(facts).toContain("Model acme/gone: no model card.")
   })
 })
+
+// Ten Hugging Face cards labelled by hand before the reader ran on them (decision 467); the labels are in OMARO's records.
+describe("the ten-card check (467)", () => {
+  it("names a base model only when the words name one", () => {
+    const base = (t: string) => readCardText(`# M\n\n${t}`).baseModel
+    expect(base("The decoder is built on top of learned positions.").state).toBe("missing")
+    expect(base("We chose the labels based on how the classes were constructed.").state).toBe("missing")
+    expect(base("This can be used in projects based on CTranslate2.").state).toBe("missing")
+    expect(base("This repository contains the conversion of [openai/whisper-small](https://huggingface.co/openai/whisper-small) to the CTranslate2 model format.").note).toBe("openai/whisper-small")
+    expect(base("This model is a fine-tune checkpoint of [DistilBERT-base-uncased](https://x.example), fine-tuned on SST-2.").note).toBe("DistilBERT-base-uncased")
+    expect(base("Specifically, this model is a *bert-base-cased* model that was fine-tuned on English news.").note ?? "").toMatch(/bert-base-cased/)
+  })
+  it("reads a link to a paper as no named data", () => {
+    expect(readCardText("## Training Data\nThe models are trained on 680,000 hours of audio collected from the internet. See [the paper](https://cdn.example.com/papers/x.pdf).").trainingData.state).toBe("vague")
+    expect(readCardText("## Training data\nFine-tuned on the standard CoNLL-2003 Named Entity Recognition dataset.").trainingData.state).toBe("stated")
+  })
+  it("finds what the model isn't for, in the card's own prose", () => {
+    const p = readCardText("## Evaluated Use\nThe primary intended users of these models are AI researchers studying robustness. We recommend against use in high-risk domains like decision-making contexts.")
+    expect(p.intendedUse.state).toBe("stated")
+    expect(p.outOfScope.quote).toMatch(/recommend against/)
+    expect(readCardText("> do not distinguish fact from fiction, so we don’t support use-cases\n> that require the generated text to be true.").outOfScope.state).toBe("stated")
+  })
+  it("calls a claim without numbers vague, and a number in prose stated", () => {
+    expect(readCardText("# M\n\nIt outperforms Llama 2 13B on all benchmarks we tested.").evaluation.state).toBe("vague")
+    expect(readCardText("# M\n\n## Performance\nWe evaluated many datasets such as OCR.\n\n### Fairness\nWe found accuracy above 96% across all races for gender classification.").evaluation).toMatchObject({ state: "stated", byGroup: true })
+  })
+  it("calls where it can run vague, and a single limit vague", () => {
+    const p = readCardText("# M\n\nThis model can be used in CTranslate2 or projects like it. By default, input text longer than 256 word pieces is truncated.")
+    expect(p.intendedUse.state).toBe("vague")
+    expect(p.limitations.state).toBe("vague")
+  })
+  it("holds on five more cards", () => {
+    expect(readCardText("# Whisper\n\nSee the blog on fine-tuning. A fine-tuned version of Whisper can reach better accuracy.").baseModel.state).toBe("missing")
+    expect(readCardText("# FinBERT\n\nIt is built by further training the BERT language model in the finance domain.").baseModel.note).toBe("BERT")
+    const bart = readCardText("## Intended uses & limitations\nYou can use this model for text summarization.")
+    expect([bart.intendedUse.state, bart.limitations.state]).toEqual(["stated", "missing"])
+    expect(readCardText("## Out-of-Scope Use\nMore information needed.").outOfScope.state).toBe("missing")
+    expect(readCardText("# M\n\nYou must obtain any rights needed for your intended use.").intendedUse.state).toBe("missing")
+    expect(readCardText("## Training Stats\n- 'eval_accuracy': 0.980375,").evaluation.state).toBe("stated")
+  })
+})

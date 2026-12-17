@@ -29,12 +29,15 @@ export type CardReading = {
   summary: string
 }
 
-const PLACEHOLDER = /\[more information needed\]|\{\{[^}]*\}\}|^\s*(?:n\/?a|tbd|todo|coming soon|-)\s*\.?\s*$/i
+const PLACEHOLDER = /^\s*\[?more information needed\]?\.?\s*$|\[more information needed\]|\{\{[^}]*\}\}|^\s*(?:n\/?a|tbd|todo|coming soon|-)\s*\.?\s*$/i
 const BOILERPLATE = /users? (?:\(both direct and downstream\) )?should be made aware|may (?:produce|generate|contain|reflect) (?:biased|harmful|inaccurate|offensive)|like (?:all|any|other) (?:language )?models|can(?:not|'t) guarantee|use (?:it )?(?:at your own risk|responsibly)|significant research has explored bias/i
 const SPECIFIC = /\b(?:english|non-english|language|dialect|gender|women|men|race|racial|ethnic|age|older|children|accent|skin|country|countries|region|dataset|benchmark|domain|medical|legal|code|math|tested|measured|found|%|\d)/i
 const GROUPS = /\b(?:subgroup|sub-group|disaggregat|demographic|by (?:gender|race|age|language|group|region|skin)|per[- ](?:language|group|class|gender)|gender|ethnicity|skin (?:tone|type)|age group|accent|dialect)/i
 const VAGUE_DATA = /^(?:[^.]*\b(?:a (?:large|diverse|wide|mix)|publicly available|internet|web(?: data| text)?|various sources|proprietary|in-house|curated)\b[^.]*)$/i
-const NAMED_DATA = /\b[\w.-]+\/[\w.-]+\b|\b(?:common ?crawl|c4|the pile|wikipedia|imagenet|laion|coco|librispeech|openwebtext|redpajama|refinedweb|fineweb|dolma|bookcorpus|squad|glue|mmlu)\b|https?:\/\//i
+// A dataset's name: a known one, a Hugging Face dataset address, or "the X dataset". A link to a paper names no data (whisper-small).
+const KNOWN_DATA = /huggingface\.co\/datasets\/[\w.-]+|\b(?:common ?crawl|c4|the pile|wikipedia|imagenet|laion|coco|librispeech|openwebtext|webtext|redpajama|refinedweb|fineweb|dolma|bookcorpus|squad|glue|mmlu|yfcc\w*|conll[-\w]*|common ?voice|ljspeech|s2orc)\b/i
+const CAPITAL_DATA = /\b(?!(?:The|This|That|These|Our|An?|Training|Each|Any|Its|English|Dataset|Data)\b)[A-Z][\w-]+ (?:dataset|corpus|corpora)\b/
+const namesData = (t: string): boolean => KNOWN_DATA.test(t) || CAPITAL_DATA.test(t)
 const NUMBERS = /\b\d+(?:\.\d+)?\s*%|\b\d*\.\d+\b|\|\s*\d|\b(?:accuracy|f1|bleu|rouge|wer|auc|score)\b[^.\n]{0,30}\d/i
 
 /** The YAML block at the top of a card: only the flat keys and simple lists IRIS needs. */
@@ -95,6 +98,24 @@ function find(secs: { head: string; text: string }[], head: RegExp, not?: RegExp
   return secs.filter((s) => head.test(s.head) && !(not && not.test(s.head)))
 }
 
+/** The card's sentences outside code and tables, for points a card makes without a heading of their own. */
+function proseOf(body: string): string[] {
+  return body.replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").split(/\n/)
+    .filter((l) => !/^\s*(?:#|\||<)/.test(l)).join("\n").replace(/^[ \t>*-]+/gm, "").replace(/\n(?=\S)/g, " ")
+    .split(/(?<=[.!?])\s+/).map((x) => x.replace(/\*+|__|`/g, "").replace(/\s+/g, " ").trim()).filter((x) => x.length > 20)
+}
+const cut = (x: string): string => x.length > 200 ? x.slice(0, 197).trimEnd() + "…" : x
+const INTENDED = /(?<!\b(?:your|their) )\bintended (?:to be used|for|users?|uses?)\b|\bprimarily (?:aimed|intended|designed)\b|\bready to use for\b/i
+const CAN_USE = /\bcan be (?:used|deployed) (?:in|for|as|anywhere|with|to)\b/i
+const ADVISED_AGAINST = /\b(?:recommend|caution|advise|warn)(?:s|ed)? against\b|\b(?:do not|don['’]t|does not) (?:support|recommend)\b|\bnot (?:recommended|intended|suitable|designed) (?:for|to|that)\b|\bshould not be (?:used|deployed)\b|\bout of scope\b|\bfor tasks such as\b.{0,80}\byou should (?:look|use|consider)\b/i
+const ONE_LIMIT = /\b(?:does not|doesn['’]t) have any\b.{0,30}\b(?:moderation|safety|filter)|\blonger than\b.{0,40}\b(?:is|are) truncated\b|\bmay not (?:generali[sz]e|work|perform)\b/i
+const RESULT_LINE = /\b(?:accuracy|f1|wer|bleu|rouge|auc|precision|recall)\b[^.]{0,80}\d+(?:\.\d+)?\s*%|\beval_(?:accuracy|f1)\b\W{1,4}0?\.\d+|\d+(?:\.\d+)?\s*%[^.]{0,40}\b(?:accuracy|f1|wer|precision|recall)\b/i
+const CLAIM_LINE = /\boutperforms?\b|\bstate[- ]of[- ]the[- ]art\b/i
+// A base model is named only by something that reads as a model's name: "owner/name", a name with a digit or a hyphen
+// in it, or a known family. "Built on top", "based on how" name nothing (decision 467).
+const MODEL_NAME = String.raw`(?:[\w.-]+\/[\w.-]+|[A-Za-z]*(?:bert|gpt|llama|mistral|whisper|t5|vit|clip|qwen|gemma|phi|falcon|bloom|stable diffusion|wav2vec2?|resnet|yolo|styletts)[\w.-]*)`
+const BASE = new RegExp(String.raw`\bfine-?tuned? (?:(?:checkpoint|version) )?(?:of|from|on top of)\s+(?:the\s+)?(${MODEL_NAME})|\b(?:conversion|quanti[sz]ed version|quanti[sz]ation|distilled version) of\s+(?:the\s+)?(${MODEL_NAME})|\b(?:further training|uses? the pre-?trained)\s+(?:the\s+)?(${MODEL_NAME})|\bis an? (${MODEL_NAME}) model that was fine-?tuned|\b(?:based on|built on|built on top of|finetuned from|derived from)\s+(?:the\s+)?(${MODEL_NAME})`, "i")
+
 /** Reads one card's text. */
 export function readCardText(text: string, kind: "model" | "dataset" = "model"): CardPoints {
   const { meta, body } = frontMatter(text)
@@ -108,9 +129,9 @@ export function readCardText(text: string, kind: "model" | "dataset" = "model"):
   const point = (joined: string, quote: string | undefined, minChars = 60): Point =>
     !joined ? { state: "missing" } : joined.length < minChars ? { state: "vague", quote } : { state: "stated", quote }
 
-  const use = pick(kind === "dataset" ? /uses?\b|intended|purpose|supported tasks/ : /intended use|^uses?$|direct use|downstream use|how to use|use cases?/, /out[- ]of[- ]scope|misuse/)
+  const use = pick(kind === "dataset" ? /uses?\b|intended|purpose|supported tasks/ : /intended use|evaluated use|model use|^uses?$|direct use|downstream use|use cases?/, /out[- ]of[- ]scope|misuse/)
   const oos = pick(/out[- ]of[- ]scope|misuse|malicious|prohibited|should not|not intended/)
-  const data = pick(kind === "dataset" ? /source data|data collection|curation|initial data|annotations|who are the source/ : /training data|training dataset|^data$|datasets?$|pre-?training/)
+  const data = pick(kind === "dataset" ? /source data|data collection|curation|initial data|annotations|who are the source/ : /training data|training dataset|training details|^data$|datasets?$|pre-?training/)
   const evalS = pick(/evaluation|results|metrics|benchmark|performance/)
   const lim = pick(/limitation|bias|risks?|caveats|ethical|recommendations|known issues/)
 
@@ -119,7 +140,8 @@ export function readCardText(text: string, kind: "model" | "dataset" = "model"):
   let trainingData: Point
   if (metaData.length) trainingData = { state: "stated", quote: data.quote, note: `Named: ${metaData.slice(0, 4).join(", ")}` }
   else if (!data.joined) trainingData = { state: "missing" }
-  else if (NAMED_DATA.test(data.joined)) trainingData = { state: "stated", quote: data.quote }
+  // A dataset card names its source by address ("collected from https://…"); a model card has to name the dataset.
+  else if (namesData(data.joined) || (kind === "dataset" && /https?:\/\//i.test(data.joined))) trainingData = { state: "stated", quote: data.quote }
   else trainingData = { state: "vague", quote: data.quote, note: VAGUE_DATA.test(data.quote ?? "") ? "Describes the data without naming it" : "No dataset named" }
 
   // Evaluation: numbers or a model-index block make it stated; then one headline number or broken down by group.
@@ -135,7 +157,9 @@ export function readCardText(text: string, kind: "model" | "dataset" = "model"):
 
   // Limitations: boilerplate without anything specific reads vague.
   let limitations: Point
-  if (!lim.joined) limitations = { state: "missing" }
+  // "Intended uses & limitations" that names no limit (bart-large-cnn) states none.
+  const sharedHead = secs.filter((x) => /limitation|bias|risk/.test(x.head) && meaningful(x.text)).every((x) => /\buses?\b/.test(x.head))
+  if (!lim.joined || (sharedHead && !/\b(?:not|n['’]t|limit|bias|cannot|only|fail|may)/i.test(lim.joined))) limitations = { state: "missing" }
   else if (BOILERPLATE.test(lim.joined) && !SPECIFIC.test(lim.joined.replace(BOILERPLATE, ""))) limitations = { state: "vague", quote: lim.quote, note: "Boilerplate: names no specific limit or group" }
   else limitations = point(lim.joined, lim.quote)
 
@@ -143,15 +167,42 @@ export function readCardText(text: string, kind: "model" | "dataset" = "model"):
   const licS = pick(/licen[cs]e/)
   const license: Point = lic && lic !== "other" ? { state: "stated", note: lic } : licS.joined ? { state: lic === "other" ? "vague" : "stated", quote: licS.quote, note: lic === "other" ? "A custom licence: read its terms" : undefined } : { state: "missing" }
 
+  const model = kind === "model"
+  const prose = model ? proseOf(body) : []
   const base = meta.base_model ? ([] as string[]).concat(meta.base_model) : []
-  const baseS = /\b(?:fine-?tuned (?:from|version of|on top of)|based on|built on|finetuned from)\s+([^\s,.;)]+)/i.exec(body)
+const baseM = prose.map((l) => ({ l, m: BASE.exec(l) })).find((x) => x.m)
+  // A card's own name is never its base: "fine-tuned Whisper" on Whisper's own card.
+  const title = (/^#\s+(.*)$/m.exec(body)?.[1] ?? "").toLowerCase().split(/[^a-z0-9]+/)
+  const named = baseM?.m?.slice(1).find(Boolean)?.replace(/[.,;:)]+$/, "")
+  const baseName = named && /^[a-z]+$/i.test(named) && title.includes(named.toLowerCase()) ? undefined : named
   const baseModel: Point = kind === "dataset"
     ? { state: "missing", note: "Not asked of a dataset card" }
-    : base.length ? { state: "stated", note: base.join(", ") } : baseS ? { state: "stated", quote: firstSentence(body.slice(Math.max(0, baseS.index - 80), baseS.index + 120)) ?? baseS[0], note: baseS[1] } : { state: "missing", note: "No base model named; it may be trained from scratch, which the card should then say" }
+    : base.length ? { state: "stated", note: base.join(", ") } : baseM && baseName ? { state: "stated", quote: cut(baseM.l), note: baseName } : { state: "missing", note: "No base model named; it may be trained from scratch, which the card should then say" }
+
+  // Points a card makes in its own prose, outside a heading for them. A card that only says where it can run is vague.
+  const line = (re: RegExp): string | undefined => { const x = prose.find((l) => re.test(l)); return x && cut(x) }
+  let intendedUse = point(use.joined, use.quote, 30)
+  if (intendedUse.state === "missing" && model) {
+    const said = line(INTENDED), can = line(CAN_USE)
+    const how = pick(/how to use/)
+    if (said) intendedUse = { state: "stated", quote: said }
+    else if (can) intendedUse = { state: "vague", quote: can, note: "Says where it can run, not what it's for" }
+    else if (how.joined) intendedUse = { state: "vague", quote: how.quote, note: "Shows how to run it, not what it's for" }
+  }
+  let outOfScope = point(oos.joined, oos.quote, 40)
+  const against = outOfScope.state === "missing" ? line(ADVISED_AGAINST) : undefined
+  if (against) outOfScope = { state: "stated", quote: against }
+  if (evaluation.state !== "stated" && model) {
+    const result = line(RESULT_LINE), claim = line(CLAIM_LINE)
+    if (result) evaluation = { state: "stated", quote: result, byGroup: GROUPS.test(result), note: GROUPS.test(result) ? "Results broken down by group" : "Results given as headline numbers, not broken down by group" }
+    else if (claim && evaluation.state === "missing") evaluation = { state: "vague", quote: claim, note: "Claims a result without its numbers" }
+  }
+  const limit = limitations.state === "missing" ? line(ONE_LIMIT) : undefined
+  if (limit) limitations = { state: "vague", quote: limit, note: "One limit, with no section on limitations" }
 
   return {
-    intendedUse: point(use.joined, use.quote),
-    outOfScope: point(oos.joined, oos.quote, 40),
+    intendedUse,
+    outOfScope,
     trainingData,
     evaluation,
     limitations,
