@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { haiGrade, haiOf } from "../app/lib/hai"
+import { haiTotal, haiOf } from "../app/lib/hai"
 import { mlHints } from "../app/lib/ml"
 import { parseRepo, repoKey } from "../app/lib/repo"
 
@@ -20,9 +20,9 @@ describe("haiOf", () => {
     expect(Object.keys(h).sort()).toEqual(["I", "II", "IX", "VII"])
     expect(h.VIII).toBeUndefined()
   })
-  it("grades on the 45-point bands", () => {
+  it("gives the total as a number out of 45, with no letter", () => {
     const all = Object.fromEntries(["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"].map((k) => [k, { score: 4, finding: "" }]))
-    expect(haiGrade(all)).toEqual({ total: 36, max: 45, grade: "B" })
+    expect(haiTotal(all)).toEqual({ total: 36, max: 45 })
   })
 })
 

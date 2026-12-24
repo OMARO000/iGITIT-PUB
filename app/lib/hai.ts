@@ -28,10 +28,9 @@ export function haiOf(analysis: Record<string, unknown>): Record<string, PillarS
   return out
 }
 
-/** Total, maximum and letter grade (bands over 45: A 41, B 34, C 27, D 18). */
-export function haiGrade(scores: Record<string, PillarScore>): { total: number; max: number; grade: string } {
+/** The total over the pillars scored, and the most it could be: 45 when all nine are. The number stands alone, with no
+ *  letter (IRIS decision 508). Readings from before 2026-11-08 have no pillar VIII, so theirs is out of 40. */
+export function haiTotal(scores: Record<string, PillarScore>): { total: number; max: number } {
   const vals = HAI_PILLARS.map((p) => scores[p.id]?.score).filter((n): n is number => typeof n === "number")
-  const total = vals.reduce((a, b) => a + b, 0), max = vals.length * 5
-  const of45 = max ? (total / max) * 45 : 0
-  return { total, max, grade: !max ? "–" : of45 >= 41 ? "A" : of45 >= 34 ? "B" : of45 >= 27 ? "C" : of45 >= 18 ? "D" : "F" }
+  return { total: vals.reduce((a, b) => a + b, 0), max: vals.length * 5 }
 }
