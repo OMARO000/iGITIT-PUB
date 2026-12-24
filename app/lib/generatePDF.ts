@@ -277,8 +277,7 @@ export async function downloadAnalysisPDF(
   ]
   const rScore = analysis.rescue
   const totalRaw = rScore ? Object.values(rScore).reduce((s, p) => s + (p as RescuePillar).score, 0) : 0
-  const grade = totalRaw >= 41 ? "A" : totalRaw >= 34 ? "B" : totalRaw >= 27 ? "C" : totalRaw >= 18 ? "D" : "F"
-  h.sectionLabel(y, `HAI SCORE · [${grade}] ${totalRaw}/45 · GOVERNED BY OMARO PBC`); y += 8
+  h.sectionLabel(y, `HAI SCORE · ${totalRaw}/45 · GOVERNED BY OMARO PBC`); y += 8
   if (rScore) {
     for (const { key, label } of rescuePillars) {
       y = h.checkPage(y, 12)
@@ -522,8 +521,7 @@ export async function downloadComparePDF(
     ]
     const wrScore = analysis.rescue
     const wrTotal = wrScore ? Object.values(wrScore).reduce((s, p) => s + (p as RescuePillar).score, 0) : 0
-    const wrGrade = wrTotal >= 41 ? "A" : wrTotal >= 34 ? "B" : wrTotal >= 27 ? "C" : wrTotal >= 18 ? "D" : "F"
-    h.sectionLabel(ry, `HAI SCORE · [${wrGrade}] ${wrTotal}/45 · GOVERNED BY OMARO PBC`); ry += 8
+    h.sectionLabel(ry, `HAI SCORE · ${wrTotal}/45 · GOVERNED BY OMARO PBC`); ry += 8
     if (wrScore) {
       for (const { key, label } of wrPillars) {
         ry = h.checkPage(ry, 12)

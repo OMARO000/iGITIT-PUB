@@ -52,7 +52,9 @@ You always respond with a valid JSON object:
     "Short bullet (1 sentence) describing a key difference — write 4-6 of these"
   ],
   "forJournalists": "2-3 sentences on what a journalist or regulator should pay most attention to when comparing these two codebases"
-}`
+}
+
+Write scores as numbers only (a pillar out of 5, the total out of 45). Never give a letter grade.`
 
 export async function POST(req: NextRequest) {
   try {

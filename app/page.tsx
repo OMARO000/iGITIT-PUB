@@ -106,8 +106,7 @@ function buildTextReport(analysis: Analysis): string {
   L.push("", "DATA FLOW SUMMARY", dataFlowSummary, "", "═══════════════════════════════", "MODULE BREAKDOWN", "═══════════════════════════════")
   for (const mod of modules) { L.push(`\n${mod.name}${mod.path ? ` (${mod.path})` : ""}`, mod.description) }
   const totalRaw = Object.values(rescue).reduce((s, p) => s + (p as RescuePillar).score, 0)
-  const grade = totalRaw >= 41 ? "A" : totalRaw >= 34 ? "B" : totalRaw >= 27 ? "C" : totalRaw >= 18 ? "D" : "F"
-  L.push("", "═══════════════════════════════", `HAI SCORE · [${grade}] ${totalRaw}/45 · GOVERNED BY OMARO PBC`, "═══════════════════════════════")
+  L.push("", "═══════════════════════════════", `HAI SCORE · ${totalRaw}/45 · GOVERNED BY OMARO PBC`, "═══════════════════════════════")
   for (const k of ["I","A","S","E","C","U","E2","R","D"]) { const v = (rescue as any)[k]; if (v) L.push(`\n[${k}]: ${(v as RescuePillar).score}/5 — ${(v as RescuePillar).finding}`) }
   L.push("", "OVERALL VERDICT", overallVerdict, "", "─────────────────────────────────────────────────────")
   L.push("analysis reflects repository state at time of request · not legal or compliance advice", "igitit.xyz · omaro.org")
@@ -222,19 +221,17 @@ function RepoColumn({ analysis, activeTab, side }: { analysis: Analysis; activeT
     const r = analysis.rescue
     const total = r.R.score + r.E.score + r.S.score + r.C.score + r.U.score + r.E2.score + r.A.score + r.I.score + r.D.score
     const totalRaw = r.R.score + r.E.score + r.S.score + r.C.score + r.U.score + r.E2.score + r.A.score + r.I.score + r.D.score
-    const grade = totalRaw >= 41 ? "A" : totalRaw >= 34 ? "B" : totalRaw >= 27 ? "C" : totalRaw >= 18 ? "D" : "F"
-    const gradeColor = grade === "A" ? "#4CAF7D" : grade === "B" ? "#4A9EF0" : grade === "C" ? "#F0A04A" : "#E05C5C"
+    const scoreColor = totalRaw >= 41 ? "#4CAF7D" : totalRaw >= 34 ? "#4A9EF0" : totalRaw >= 27 ? "#F0A04A" : "#E05C5C"
     return (
       <div>
         {card(<>
           <div style={{ fontSize: "11px", letterSpacing: "0.12em", color: "rgba(255,255,255,0.3)", marginBottom: "16px" }}>
             HAI SCORE · {analysis.meta.owner}/{analysis.meta.repo}
           </div>
-          {/* Grade + score + disclaimer all in one row */}
+          {/* Score + disclaimer in one row */}
           <div style={{ display: "flex", alignItems: "center", gap: "20px", marginBottom: "24px", flexWrap: "wrap" }}>
-            <div style={{ fontSize: "64px", fontFamily: "inherit", color: gradeColor, fontWeight: 300, lineHeight: 1 }}>[{grade}]</div>
             <div>
-              <div style={{ fontSize: "24px", color: gradeColor, fontWeight: 300 }}>{totalRaw}/45</div>
+              <div style={{ fontSize: "48px", color: scoreColor, fontWeight: 300, lineHeight: 1 }}>{totalRaw}/45</div>
               <div style={{ fontSize: "10px", color: "rgba(255,255,255,0.3)", letterSpacing: "0.1em", marginTop: "4px" }}>HAI SCORE · GOVERNED BY OMARO PBC</div>
             </div>
             {/* Disclaimer: same row, right of score, moderate left margin */}
@@ -1011,7 +1008,7 @@ export default function IGititPage() {
     C: "Human Override", U: "Use Limits", E2: "Data Sovereignty", R: "Resilience",
   }
 
-  function buildFemResponse(q: string, a: Analysis, aB: Analysis | null, grade: string, hasOmen: boolean): string {
+  function buildFemResponse(q: string, a: Analysis, aB: Analysis | null, hasOmen: boolean): string {
     const r = a.rescue
     const totalRaw = Object.values(r).reduce((s, p) => s + (p as RescuePillar).score, 0)
 
@@ -1051,7 +1048,7 @@ export default function IGititPage() {
       const sorted = (Object.entries(r) as [string, RescuePillar][]).sort((a, b) => a[1].score - b[1].score)
       const weakest = sorted.slice(0, 2).map(([k, v]) => `${PILLAR_NAMES[k]} ${v.score}/5`).join(" · ")
       const strongest = sorted.slice(-1).map(([k, v]) => `${PILLAR_NAMES[k]} ${v.score}/5`).join("")
-      return `the data shows [${grade}] ${totalRaw}/40 for ${a.meta.owner}/${a.meta.repo}. weakest: ${weakest}. strongest: ${strongest}.`
+      return `the data shows ${totalRaw}/45 for ${a.meta.owner}/${a.meta.repo}. weakest: ${weakest}. strongest: ${strongest}.`
     }
 
     // Platform / org context
@@ -1115,12 +1112,11 @@ export default function IGititPage() {
     // Compare
     if (/(compare|vs\b|versus|against|difference|which is better|side.by.side)/i.test(q) && aB) {
       const totalB = Object.values(aB.rescue).reduce((s, p) => s + (p as RescuePillar).score, 0)
-      const gradeB = totalB >= 36 ? "A" : totalB >= 30 ? "B" : totalB >= 24 ? "C" : totalB >= 16 ? "D" : "F"
       const gaps = (Object.entries(r) as [string, RescuePillar][]).map(([k, v]) => ({
         key: k, diff: Math.abs(v.score - ((aB.rescue[k as keyof RescueScore] as RescuePillar)?.score ?? 3))
       })).sort((a, b) => b.diff - a.diff)
       const biggestGap = gaps[0]
-      return `the data shows: ${a.meta.owner}/${a.meta.repo} scored ${totalRaw}/40 [${grade}] vs ${aB.meta.owner}/${aB.meta.repo} ${totalB}/40 [${gradeB}]. biggest gap: ${PILLAR_NAMES[biggestGap.key]} (${biggestGap.diff} point${biggestGap.diff !== 1 ? "s" : ""}).`
+      return `the data shows: ${a.meta.owner}/${a.meta.repo} scored ${totalRaw}/45 vs ${aB.meta.owner}/${aB.meta.repo} ${totalB}/45. biggest gap: ${PILLAR_NAMES[biggestGap.key]} (${biggestGap.diff} point${biggestGap.diff !== 1 ? "s" : ""}).`
     }
 
     // Summary / verdict — full text, up to 2 sentences, no truncation
@@ -1170,10 +1166,6 @@ export default function IGititPage() {
     setOmenNote(false)
     setRepoChatResponse("")
 
-    const totalRaw = analysisA.rescue
-      ? Object.values(analysisA.rescue).reduce((s: number, p: unknown) => s + (p as { score: number }).score, 0)
-      : 0
-    const grade = totalRaw >= 36 ? "A" : totalRaw >= 30 ? "B" : totalRaw >= 24 ? "C" : totalRaw >= 16 ? "D" : "F"
     const owner = (analysisA.meta.owner ?? "").toLowerCase()
     const hasOmen = OMEN_ORGS.some(org => owner.includes(org))
 
@@ -1205,7 +1197,7 @@ export default function IGititPage() {
 
     // FEM GITBYTE — build response eagerly, show pending then reveal; messages stay until pushed out by newer ones
     const msgId = ++femMsgIdRef.current
-    const response = buildFemResponse(ql, analysisA, analysisB, grade, hasOmen)
+    const response = buildFemResponse(ql, analysisA, analysisB, hasOmen)
     setFemChatPending(true)
     setTimeout(() => {
       setFemChatPending(false)
