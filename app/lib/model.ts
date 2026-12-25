@@ -5,6 +5,7 @@
  *  - the real cost, from the model's token counts, is recorded after.
  */
 import Anthropic from "@anthropic-ai/sdk"
+import { note } from "./account"
 import { reserve, settle } from "./store"
 
 export const MODEL = process.env.IGITIT_MODEL || "claude-sonnet-5-5"
@@ -73,6 +74,7 @@ export async function callModel(kind: string, system: string, user: string, maxT
       system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
       messages: [{ role: "user", content: user }],
     })
+    note("ok")
     const u = response.usage
     const cacheRead = u.cache_read_input_tokens ?? 0
     const cacheWrite = u.cache_creation_input_tokens ?? 0
@@ -81,7 +83,7 @@ export async function callModel(kind: string, system: string, user: string, maxT
     const text = response.content.filter((b) => b.type === "text").map((b) => (b as { text: string }).text).join("")
     return { text, model: MODEL, costUsd: actual, stopReason: response.stop_reason }
   } catch (e) {
-    if (accountProblem(e)) { console.error("model account unavailable:", e instanceof Error ? e.message : e); throw new ModelUnavailable() }
+    if (accountProblem(e)) { note("paused"); console.error("model account unavailable:", e instanceof Error ? e.message : e); throw new ModelUnavailable() }
     throw e
   } finally {
     await settle(id, estimate, actual)
@@ -153,8 +155,10 @@ export async function submitBatch(items: BatchItem[]): Promise<{ batchId: string
   if (!requests.length) return { batchId: null, submitted, deferred }
   try {
     const batch = await anthropic().messages.batches.create({ requests })
+    note("ok")
     return { batchId: batch.id, submitted, deferred }
   } catch (e) {
+    if (accountProblem(e)) note("paused")
     for (const s of submitted) await settle(s.reservation, s.estimate, 0)
     throw e
   }
