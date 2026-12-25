@@ -2,13 +2,13 @@
  * Nightly pre-reads (money fix 3): popular repositories read ahead of time through the half-price batch interface,
  * so most people's requests are answered from the store. Each run:
  *  1. collects finished batches and stores their readings (and settles their cost);
- *  2. for each listed repository, skips it if its current commit is stored or queued, carries the last reading
+ *  2. for each listed repository, skips it if its current commit is queued or stored by the current reader, carries the last reading
  *     forward when nothing that matters changed, and otherwise queues it;
  *  3. submits the queue as one batch, within today's budget; what doesn't fit waits for the next night.
  */
 import { withHuggingFace } from "./ml"
 import { MODEL, batchResults, customId, parseJson, submitBatch } from "./model"
-import { ANALYSIS_MAX_TOKENS, SYSTEM_PROMPT, carryForward, prepare } from "./analyze"
+import { ANALYSIS_MAX_TOKENS, SYSTEM_PROMPT, carryForward, isCurrentReader, prepare } from "./analyze"
 import { headCommit, parseRepo, repoKey } from "./repo"
 import { finishBatch, getReading, latestReading, openBatches, pendingKeys, putReading, saveBatch, settle } from "./store"
 
@@ -48,7 +48,7 @@ export async function runPrereads(urls: string[]): Promise<PrereadReport> {
       const repo = repoKey(ref)
       const commit = await headCommit(ref)
       const key = `${repo}@${commit}`
-      if (pending.has(key) || (await getReading("analysis", key))) { report.current++; continue }
+      if (pending.has(key) || isCurrentReader((await getReading<{ meta: Record<string, unknown> }>("analysis", key))?.result)) { report.current++; continue }
       const prev = await latestReading<{ analysis: Record<string, unknown>; meta: Record<string, unknown> }>("analysis", repo)
       if (await carryForward(ref, key, repo, commit, prev)) { report.carried++; continue }
       if (queue.length < MAX_PER_NIGHT) queue.push({ url, key, repo, commit })

@@ -1,6 +1,6 @@
 import { BASE } from "@/app/lib/address"
 import { NextRequest } from "next/server"
-import { analyzeRepo } from "@/app/lib/analyze"
+import { analyzeRepo, readerOf } from "@/app/lib/analyze"
 import { clientIp, countFresh, mayReadFresh } from "@/app/lib/limits"
 import { fail, failFrom, ok, preflight } from "@/app/lib/respond"
 import { COVERED, hashRecord } from "@/app/lib/seal"
@@ -64,7 +64,9 @@ export async function POST(req: NextRequest) {
     if (!result.stored) countFresh(ip)
     const meta = result.meta as Record<string, unknown>
     const commit = String(meta.commit ?? result.stored?.commit ?? "")
-    const readingKey = `${String(meta.platform ?? "GitHub").toLowerCase()}:${String(meta.owner).toLowerCase()}/${String(meta.repo).toLowerCase()}@${commit}`
+    // A commit read again by a later reader is a new reading, so it gets a seal of its own.
+    const reader = readerOf(result)
+    const readingKey = `${String(meta.platform ?? "GitHub").toLowerCase()}:${String(meta.owner).toLowerCase()}/${String(meta.repo).toLowerCase()}@${commit}${reader > 1 ? `#${reader}` : ""}`
 
     const already = await getReading<{ cid: string; hash: string; sealedAt: string }>("verify", readingKey)
     if (already) return ok(ip, { ...already.result, verifyUrl: `${VERIFY_BASE}/${already.result.cid}`, ipfsUrl: `ipfs://${already.result.cid}`, existing: true })

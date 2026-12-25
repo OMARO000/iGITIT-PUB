@@ -3,21 +3,58 @@
  * and shared by repository and commit (cost control, 2026-11-07). Used by the routes; holds no route handlers.
  */
 
+import { COPIED_DIRS, MAX_FILE_BYTES, pickFiles, type RepoFile, type Selection } from "./pick"
+
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN
-const MAX_FILES = 20
-const MAX_FILE_SIZE = 50000 // 50kb per file
-const PRIORITY_FILES = [
-  "README.md", "readme.md",
-  "package.json", "package-lock.json",
-  "tsconfig.json", ".env.example", ".env.sample",
-  "schema.ts", "schema.sql", "db.ts",
-  "middleware.ts", "next.config.ts", "next.config.js",
-  // Machine learning and outside review (HAI pillars VIII and IX)
-  "requirements.txt", "pyproject.toml", "setup.py", "MODEL_CARD.md", "model_card.md", "SECURITY.md", "AUDIT.md", "CODEOWNERS",
-]
-const PRIORITY_DIRS = ["lib", "app", "src", "components", "scripts", "api"]
-const SKIP_DIRS = ["node_modules", ".git", ".next", "dist", "build", ".cache", "coverage"]
-const SKIP_EXTS = [".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".woff", ".ttf", ".mp4", ".mp3", ".pdf", ".zip", ".lock"]
+
+/** Files fetched at once. GitHub allows 100 requests in flight per account; ten leaves room for other readings. */
+const AT_ONCE = 10
+const FILE_TIMEOUT_MS = 10_000
+/** All of a repository's files together. A file that isn't in by then is named to the model as unread. */
+const FILES_DEADLINE_MS = 30_000
+/** Listing the folders of a host that lists them in pages. */
+const LIST_DEADLINE_MS = 20_000
+
+/** Runs `job` over `items`, a few at a time, in order of importance. Stops starting new ones after the deadline. */
+export async function inTurn<T>(items: T[], atOnce: number, deadlineMs: number, job: (item: T) => Promise<void>): Promise<void> {
+  const end = Date.now() + deadlineMs
+  let i = 0
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, async () => {
+    while (i < items.length && Date.now() < end) await job(items[i++]!)
+  }))
+}
+
+/** What was read, and what the model should know was left unread. */
+export interface ReadFiles {
+  files: Record<string, string>
+  filePaths: string[]
+  selection: Selection
+  /** The host didn't give the full list of files. */
+  partialList: boolean
+}
+
+/** Picks from the full list and fetches, in the order picked. Failed files join the unread ones. */
+async function readPicked(all: RepoFile[], partialList: boolean, fetchText: (path: string, signal: AbortSignal) => Promise<string | null>): Promise<ReadFiles> {
+  const selection = pickFiles(all)
+  const got = new Map<string, string>()
+  const end = AbortSignal.timeout(FILES_DEADLINE_MS)
+  await inTurn(selection.picked, AT_ONCE, FILES_DEADLINE_MS, async ({ path }) => {
+    try {
+      const text = await fetchText(path, AbortSignal.any([end, AbortSignal.timeout(FILE_TIMEOUT_MS)]))
+      if (text && text.length <= MAX_FILE_BYTES && !text.includes("\u0000")) got.set(path, text)
+    } catch { /* named as unread below */ }
+  })
+  // A reading made from a handful of files would be stored for everyone. Better to say so and be asked again.
+  if (got.size * 2 < selection.picked.length) throw new Error(`only ${got.size} of ${selection.picked.length} files could be fetched`)
+  const missed = selection.picked.filter((p) => !got.has(p.path))
+  selection.picked = selection.picked.filter((p) => got.has(p.path))
+  selection.unread = [...missed.map((p) => ({ path: p.path, topic: p.topic === "other" ? "start" as const : p.topic })), ...selection.unread]
+  const filePaths = selection.picked.map((p) => p.path)
+  return { files: Object.fromEntries(filePaths.map((p) => [p, got.get(p)!])), filePaths, selection, partialList }
+}
+
+const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/")
+const textOf = async (res: Response) => (res.ok ? res.text() : null)
 
 export function parseGitHubUrl(url: string): { owner: string; repo: string } | null {
   const match = url.match(/github\.com\/([^/]+)\/([^/?\s#]+)/)
@@ -47,24 +84,6 @@ export function parseRadicleUrl(url: string): { node: string; rid: string } | nu
   return { node: match[1], rid: match[2] }
 }
 
-function shouldSkipFile(path: string): boolean {
-  const ext = "." + path.split(".").pop()?.toLowerCase()
-  if (SKIP_EXTS.includes(ext)) return true
-  if (SKIP_DIRS.some(dir => path.startsWith(dir + "/") || path.includes("/" + dir + "/"))) return true
-  return false
-}
-
-function priorityScore(path: string): number {
-  const filename = path.split("/").pop() ?? ""
-  if (PRIORITY_FILES.includes(filename)) return 100
-  const topDir = path.split("/")[0]
-  if (PRIORITY_DIRS.includes(topDir)) return 50
-  if (path.includes("auth") || path.includes("db") || path.includes("data")) return 40
-  if (path.endsWith(".ts") || path.endsWith(".tsx")) return 20
-  if (path.endsWith(".js") || path.endsWith(".jsx")) return 15
-  return 0
-}
-
 async function fetchGitHubRepo(owner: string, repo: string) {
   const headers: Record<string, string> = {
     "Accept": "application/vnd.github+json",
@@ -88,31 +107,16 @@ async function fetchGitHubRepo(owner: string, repo: string) {
   if (!treeRes.ok) throw new Error(`GitHub tree error: ${treeRes.status}`)
   const treeData = await treeRes.json()
 
-  const allFiles = (treeData.tree ?? [])
-    .filter((f: { type: string; path: string }) => f.type === "blob" && !shouldSkipFile(f.path))
-    .sort((a: { path: string }, b: { path: string }) => priorityScore(b.path) - priorityScore(a.path))
-    .slice(0, MAX_FILES)
+  const blobs: RepoFile[] = (treeData.tree ?? []).filter((f: { type: string }) => f.type === "blob")
 
-  // Fetch file contents
-  const fileContents: Record<string, string> = {}
-  await Promise.all(
-    allFiles.map(async (file: { path: string; url: string }) => {
-      try {
-        const contentRes = await fetch(
-          `https://api.github.com/repos/${owner}/${repo}/contents/${file.path}?ref=${commit}`,
-          { headers }
-        )
-        if (!contentRes.ok) return
-        const contentData = await contentRes.json()
-        if (contentData.encoding === "base64" && contentData.content) {
-          const decoded = Buffer.from(contentData.content, "base64").toString("utf-8")
-          if (decoded.length <= MAX_FILE_SIZE) {
-            fileContents[file.path] = decoded
-          }
-        }
-      } catch { /* skip failed files */ }
-    })
-  )
+  // With a token, files come through the API (5,000 requests an hour, one per file). Without one the API allows
+  // only 60 an hour, so they come from GitHub's raw file host, which is also the way out when the API says "enough".
+  const raw = (path: string, signal: AbortSignal) => fetch(`https://raw.githubusercontent.com/${owner}/${repo}/${commit}/${encodePath(path)}`, { signal })
+  const read = await readPicked(blobs, treeData.truncated === true, async (path, signal) => {
+    if (!GITHUB_TOKEN) return textOf(await raw(path, signal))
+    const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/contents/${encodePath(path)}?ref=${commit}`, { headers: { ...headers, Accept: "application/vnd.github.raw+json" }, signal })
+    return textOf(res.status === 403 || res.status === 429 ? await raw(path, signal) : res)
+  })
 
   return {
     meta: {
@@ -123,14 +127,40 @@ async function fetchGitHubRepo(owner: string, repo: string) {
       stars: meta.stargazers_count ?? 0,
       platform: "GitHub",
       commit,
-      fileCount: treeData.tree?.filter((f: { type: string }) => f.type === "blob").length ?? 0,
+      fileCount: blobs.length,
       topics: meta.topics ?? [],
       license: meta.license?.name ?? null,
       updatedAt: meta.updated_at ?? null,
     },
-    files: fileContents,
-    filePaths: Object.keys(fileContents),
+    ...read,
   }
+}
+
+/**
+ * GitLab lists a repository a hundred entries at a time. Pages are asked for eight at once until one comes back short.
+ * A very large repository isn't listed to the end: the folders where products usually keep their code are listed too.
+ */
+export async function gitlabTree(base: string, headers: Hdrs): Promise<{ files: RepoFile[]; partial: boolean }> {
+  const end = AbortSignal.timeout(LIST_DEADLINE_MS)
+  const found = new Set<string>()
+  const list = async (path: string, pages: number): Promise<boolean> => {
+    for (let first = 1; first <= pages; first += 8) {
+      const wave = await Promise.all(Array.from({ length: Math.min(8, pages - first + 1) }, async (_, i) => {
+        try {
+          const res = await fetch(`${base}&recursive=true&per_page=100&page=${first + i}${path ? `&path=${path}` : ""}`, { headers, signal: end })
+          const j: unknown = res.ok ? await res.json() : null
+          return Array.isArray(j) ? (j as { type: string; path: string }[]) : null
+        } catch { return null }
+      }))
+      for (const page of wave) for (const f of page ?? []) if (f.type === "blob") found.add(f.path)
+      if (wave.some((page) => page === null)) return false
+      if (wave.some((page) => page!.length < 100)) return true
+    }
+    return false
+  }
+  const whole = await list("", 80)
+  if (!whole) for (const dir of ["src", "app", "lib", "server", "packages", "api"]) if (!end.aborted) await list(dir, 8)
+  return { files: [...found].map((path) => ({ path })), partial: !whole }
 }
 
 async function fetchGitLabRepo(owner: string, repo: string) {
@@ -145,43 +175,9 @@ async function fetchGitLabRepo(owner: string, repo: string) {
 
   const branch = meta.default_branch ?? "main"
   const commit = await gitlabHead(projectId, branch, headers)
-  const defaultBranch = commit
-
-  // Don't use recursive — fetch files from priority dirs directly
-  const priorityPaths = ["", "src", "app", "lib", "api", "scripts"]
-  let allTreeItems: { type: string; path: string }[] = []
-
-  for (const dirPath of priorityPaths) {
-    try {
-      const url = `https://gitlab.com/api/v4/projects/${projectId}/repository/tree?per_page=100&ref=${defaultBranch}${dirPath ? `&path=${encodeURIComponent(dirPath)}` : ""}`
-      const res = await fetch(url, { headers })
-      if (!res.ok) continue
-      const data = await res.json()
-      if (Array.isArray(data)) allTreeItems = [...allTreeItems, ...data]
-    } catch { continue }
-  }
-
-  const allFiles = allTreeItems
-    .filter((f: { type: string; path: string }) => f.type === "blob" && !shouldSkipFile(f.path))
-    .sort((a: { path: string }, b: { path: string }) => priorityScore(b.path) - priorityScore(a.path))
-    .slice(0, MAX_FILES)
-
-  const fileContents: Record<string, string> = {}
-  await Promise.all(
-    allFiles.map(async (file: { path: string }) => {
-      try {
-        const contentRes = await fetch(
-          `https://gitlab.com/api/v4/projects/${projectId}/repository/files/${encodeURIComponent(file.path)}/raw?ref=${defaultBranch}`,
-          { headers }
-        )
-        if (!contentRes.ok) return
-        const text = await contentRes.text()
-        if (text.length <= MAX_FILE_SIZE) {
-          fileContents[file.path] = text
-        }
-      } catch { /* skip failed files */ }
-    })
-  )
+  const { files: blobs, partial } = await gitlabTree(`https://gitlab.com/api/v4/projects/${projectId}/repository/tree?ref=${commit}`, headers)
+  const read = await readPicked(blobs, partial, async (path, signal) =>
+    textOf(await fetch(`https://gitlab.com/api/v4/projects/${projectId}/repository/files/${encodeURIComponent(path)}/raw?ref=${commit}`, { headers, signal })))
 
   return {
     meta: {
@@ -192,13 +188,12 @@ async function fetchGitLabRepo(owner: string, repo: string) {
       stars: meta.star_count ?? 0,
       platform: "GitLab",
       commit,
-      fileCount: allTreeItems.filter(f => f.type === "blob").length,
+      fileCount: blobs.length,
       topics: meta.topics ?? [],
       license: meta.license?.name ?? null,
       updatedAt: meta.last_activity_at ?? null,
     },
-    files: fileContents,
-    filePaths: Object.keys(fileContents),
+    ...read,
   }
 }
 
@@ -220,24 +215,19 @@ async function fetchCodebergRepo(owner: string, repo: string) {
   const meta = await metaRes.json()
   if (meta.private) throw new Error("This Codeberg repository is private")
   const commit = await codebergHead(owner, repo, meta.default_branch ?? "main")
-  const treeRes = await fetch(`${CODEBERG_API}/repos/${owner}/${repo}/git/trees/${commit}?recursive=true&per_page=10000`, { headers })
-  if (!treeRes.ok) throw new Error(`Codeberg tree error: ${treeRes.status}`)
-  const treeData = await treeRes.json()
-  const blobs = (treeData.tree ?? []).filter((f: { type: string }) => f.type === "blob")
-  const allFiles = blobs
-    .filter((f: { path: string }) => !shouldSkipFile(f.path))
-    .sort((a: { path: string }, b: { path: string }) => priorityScore(b.path) - priorityScore(a.path))
-    .slice(0, MAX_FILES)
-  const fileContents: Record<string, string> = {}
-  await Promise.all(allFiles.map(async (file: { path: string; size?: number }) => {
-    if ((file.size ?? 0) > MAX_FILE_SIZE) return
-    try {
-      const res = await fetch(`${CODEBERG_API}/repos/${owner}/${repo}/raw/${file.path.split("/").map(encodeURIComponent).join("/")}?ref=${commit}`)
-      if (!res.ok) return
-      const text = await res.text()
-      if (text.length <= MAX_FILE_SIZE) fileContents[file.path] = text
-    } catch { /* skip */ }
-  }))
+  // Codeberg gives at most 1,000 entries a page, whatever is asked for.
+  const entries: { type: string; path: string; size?: number }[] = []
+  let partial = true
+  for (let page = 1; page <= 20; page++) {
+    const treeRes = await fetch(`${CODEBERG_API}/repos/${owner}/${repo}/git/trees/${commit}?recursive=true&per_page=1000&page=${page}`, { headers, signal: AbortSignal.timeout(LIST_DEADLINE_MS) })
+    if (!treeRes.ok) { if (page === 1) throw new Error(`Codeberg tree error: ${treeRes.status}`); break }
+    const treeData = await treeRes.json()
+    entries.push(...(treeData.tree ?? []))
+    if (!treeData.truncated || !treeData.tree?.length) { partial = false; break }
+  }
+  const blobs = entries.filter((f) => f.type === "blob")
+  const read = await readPicked(blobs, partial, async (path, signal) =>
+    textOf(await fetch(`${CODEBERG_API}/repos/${owner}/${repo}/raw/${encodePath(path)}?ref=${commit}`, { signal })))
   return {
     meta: {
       owner, repo,
@@ -251,9 +241,33 @@ async function fetchCodebergRepo(owner: string, repo: string) {
       license: Array.isArray(meta.licenses) && meta.licenses.length ? meta.licenses.join(", ") : null,
       updatedAt: meta.updated_at ?? null,
     },
-    files: fileContents,
-    filePaths: Object.keys(fileContents),
+    ...read,
   }
+}
+
+/** Radicle lists one folder per request: folders are opened level by level, at most 200 of them. */
+export async function radicleTree(base: string, headers: Hdrs): Promise<{ files: RepoFile[]; partial: boolean }> {
+  type Entry = { kind: string; path: string }
+  const end = AbortSignal.timeout(LIST_DEADLINE_MS)
+  const open = async (dir: string): Promise<Entry[]> => {
+    const res = await fetch(`${base}${encodePath(dir)}`, { headers, signal: end })
+    if (!res.ok) throw new Error(`Radicle tree error: ${res.status}`)
+    return ((await res.json()).entries ?? []) as Entry[]
+  }
+  const files: RepoFile[] = []
+  let level: string[] = [], opened = 0, partial = false
+  const sort = (entries: Entry[]) => {
+    for (const e of entries) if (e.kind === "blob") files.push({ path: e.path }); else if (e.kind === "tree" && !COPIED_DIRS.test(`${e.path}/`)) level.push(e.path)
+  }
+  sort(await open("")) // the first one must work; a folder that fails later only makes the list partial
+  while (level.length) {
+    const now = level.sort().slice(0, 200 - opened)
+    if (now.length < level.length) partial = true
+    if (!now.length) break
+    level = []; opened += now.length
+    await inTurn(now, AT_ONCE, LIST_DEADLINE_MS, async (dir) => { try { sort(await open(dir)) } catch { partial = true } })
+  }
+  return { files, partial: partial || end.aborted }
 }
 
 async function fetchRadicleRepo(node: string, rid: string) {
@@ -270,36 +284,15 @@ async function fetchRadicleRepo(node: string, rid: string) {
   const projectData = meta?.payloads?.["xyz.radicle.project"]?.data
   const description = projectData?.description ?? ""
   const name = projectData?.name ?? rid
-  const defaultBranch = projectData?.defaultBranch ?? "master"
   if (!head) throw new Error("Could not determine Radicle repo HEAD")
 
-  // Get file tree
-  const treeRes = await fetch(`${base}/repos/${rid}/tree/${head}/`, { headers })
-  if (!treeRes.ok) throw new Error(`Radicle tree error: ${treeRes.status}`)
-  const treeData = await treeRes.json()
-
-  // treeData.entries is an array of { name, path, kind: "blob"|"tree" }
-  const allFiles = (treeData.entries ?? [])
-    .filter((f: { kind: string; path: string }) => f.kind === "blob" && !shouldSkipFile(f.path))
-    .sort((a: { path: string }, b: { path: string }) => priorityScore(b.path) - priorityScore(a.path))
-    .slice(0, MAX_FILES)
-
-  const fileContents: Record<string, string> = {}
-  await Promise.all(
-    allFiles.map(async (file: { path: string }) => {
-      try {
-        const contentRes = await fetch(
-          `${base}/repos/${rid}/blob/${head}/${file.path}`,
-          { headers }
-        )
-        if (!contentRes.ok) return
-        const data = await contentRes.json()
-        if (!data.binary && data.content && data.content.length <= MAX_FILE_SIZE) {
-          fileContents[file.path] = data.content
-        }
-      } catch { }
-    })
-  )
+  const { files: blobs, partial } = await radicleTree(`${base}/repos/${rid}/tree/${head}/`, headers)
+  const read = await readPicked(blobs, partial, async (path, signal) => {
+    const res = await fetch(`${base}/repos/${rid}/blob/${head}/${encodePath(path)}`, { headers, signal })
+    if (!res.ok) return null
+    const data = await res.json()
+    return !data.binary && typeof data.content === "string" ? data.content : null
+  })
 
   return {
     meta: {
@@ -308,15 +301,14 @@ async function fetchRadicleRepo(node: string, rid: string) {
       description,
       language: "Unknown",
       stars: 0,
-      fileCount: treeData.entries?.length ?? 0,
+      fileCount: blobs.length,
       topics: [],
       license: null,
       updatedAt: null,
       platform: "Radicle",
       commit: String(head),
     },
-    files: fileContents,
-    filePaths: Object.keys(fileContents),
+    ...read,
   }
 }
 

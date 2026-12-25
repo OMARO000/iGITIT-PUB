@@ -6,10 +6,16 @@ Governed by OMARO Public Benefit Corporation. IRIS by OMARO, the Firefox add-on,
 
 ## How a reading works
 
-1. The server reads the repository itself, at one commit (`app/lib/repo.ts`).
+1. The server lists the repository's files at one commit (`app/lib/repo.ts`) and picks up to 45 of them (`app/lib/pick.ts`), spread over seven questions: the project's own statement, where it starts, what comes in, what is kept, what leaves, what people can do (delete, export, consent, settings), and secrets. Tests, copies of other projects, generated files and translations are left out.
 2. If that commit was read before, the stored reading is returned at no cost; readings are shared by everyone (`app/lib/store.ts`).
-3. Otherwise a model reads it, if today's budget allows (`app/lib/model.ts`). Every model call reserves its worst-case cost first and records its real cost after.
+3. Otherwise a model reads it, if today's budget allows (`app/lib/model.ts`). Every model call reserves its worst-case cost first and records its real cost after. The files share 80,000 characters (`app/lib/trim.ts`): each keeps its opening and the places that touch people's data, and the message says which files are trimmed. The model also gets the paths of up to 150 related files it wasn't given, and is told never to call something missing when a path suggests it exists.
 4. When the day's budget is used up, the newest stored reading of the repository is shown, marked with its date and commit. New readings resume after midnight UTC.
+
+Each reading records the version of the reader that made it (`READER_VERSION` in `app/lib/analyze.ts`). When the way files are chosen changes, raise it: a commit read by an earlier version is read again when the budget allows, still answers when it doesn't, and is never carried forward to a new commit.
+
+A GitHub reading takes up to 48 requests, ten at a time. With `GITHUB_TOKEN` they count against its 5,000 an hour; without one, the files come from GitHub's raw file host, because the API allows only 60 requests an hour.
+
+`/iris/code/api/v1/status` reports the database, the model account and today's spending. A working account is checked every six hours, a failing one every ten minutes, and every real reading updates it at once.
 
 Compare and Changelog follow the same rules. Changelog reads at most 25 commits and runs only when asked.
 

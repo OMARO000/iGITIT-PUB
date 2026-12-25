@@ -47,7 +47,7 @@ run("the daily cap and the shared store (real Postgres)", () => {
     vi.doMock("@/app/lib/repo", async (orig) => ({
       ...(await orig<typeof import("@/app/lib/repo")>()),
       headCommit: async () => head,
-      readRepo: async () => ({ meta: { owner: "acme", repo: "counter", description: "", language: "TS", stars: 1, platform: "GitHub", commit: head }, files: { "index.ts": "export const n = 1" }, filePaths: ["index.ts"] }),
+      readRepo: async () => ({ meta: { owner: "acme", repo: "counter", description: "", language: "TS", stars: 1, platform: "GitHub", commit: head }, files: { "index.ts": "export const n = 1" }, filePaths: ["index.ts"], selection: { picked: [{ path: "index.ts", topic: "other" }], unread: [], unreadMore: 0, weights: [], tests: 0 }, partialList: false }),
     }))
   })
   afterAll(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals() })
@@ -85,6 +85,44 @@ run("the daily cap and the shared store (real Postgres)", () => {
     const { analyzeRepo } = await import("@/app/lib/analyze")
     const { BudgetReached } = await import("@/app/lib/model")
     await expect(analyzeRepo("https://github.com/other/thing")).rejects.toBeInstanceOf(BudgetReached)
+  })
+
+  it("a reading by an earlier reader is read fresh, replaced in the store, and never carried to a new commit", async () => {
+    vi.stubEnv("IGITIT_DAILY_BUDGET_USD", "5")
+    await fresh()
+    const { putReading, getReading } = await import("@/app/lib/store")
+    const { analyzeRepo, carryForward, READER_VERSION } = await import("@/app/lib/analyze")
+    const { latestReading } = await import("@/app/lib/store")
+    const repo = "github:acme/counter"
+    head = "c".repeat(40)
+    const old = { analysis: { overview: "old" }, meta: { owner: "acme", repo: "counter", commit: head } }
+    await putReading("analysis", `${repo}@${head}`, repo, head, "m", old, 0)
+    const prev = await latestReading<typeof old>("analysis", repo)
+    expect(await carryForward({ platform: "GitHub", owner: "acme", repo: "counter" }, `${repo}@x`, repo, head, prev)).toBeNull()
+
+    // The hour's fresh readings are used up: the earlier reading still answers, and says which reader made it.
+    expect((await analyzeRepo("https://github.com/acme/counter", false)).stored).toMatchObject({ current: true, commit: head, reader: 1 })
+    expect(created).toBe(0)
+
+    const r = await analyzeRepo("https://github.com/acme/counter")
+    expect(r.stored).toBeUndefined()
+    expect(r.meta.reader).toBe(READER_VERSION)
+    expect(created).toBe(1)
+    expect((await getReading<typeof r>("analysis", `${repo}@${head}`))!.result.analysis).toMatchObject(answer.analysis)
+    // An earlier reader's late answer (a batch sent before the change) doesn't put the old one back.
+    await putReading("analysis", `${repo}@${head}`, repo, head, "m", old, 0)
+    expect((await analyzeRepo("https://github.com/acme/counter")).stored).toMatchObject({ current: true })
+    expect(created).toBe(1)
+  })
+
+  it("an earlier reader's reading still answers when the budget is used up", async () => {
+    vi.stubEnv("IGITIT_DAILY_BUDGET_USD", "0.0001")
+    await fresh()
+    const { putReading } = await import("@/app/lib/store")
+    await putReading("analysis", `github:acme/counter@${head}`, "github:acme/counter", head, "m", { analysis: {}, meta: {} }, 0)
+    const { analyzeRepo } = await import("@/app/lib/analyze")
+    expect((await analyzeRepo("https://github.com/acme/counter")).stored).toMatchObject({ current: true, reader: 1 })
+    expect(created).toBe(0)
   })
 
   it("two calls racing for the last of the budget: only one gets through", async () => {

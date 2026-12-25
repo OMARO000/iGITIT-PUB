@@ -67,12 +67,14 @@ export async function latestReading<T>(kind: string, repo: string): Promise<Stor
   return r ? { result: r.result, model: r.model, commit: r.commit, readAt: r.created_at.toISOString() } : null
 }
 
+/** The first reading of a key stands. Only a later version of the reader (meta.reader, analyze.ts) replaces it. */
 export async function putReading(kind: string, key: string, repo: string | null, commit: string | null, model: string, result: unknown, costUsd: number): Promise<void> {
   const s = await ready_()
   if (!s) return
   await s`insert into igitit.readings (kind, key, repo, commit, model, result, cost_usd)
     values (${kind}, ${key}, ${repo}, ${commit}, ${model}, ${s.json(result as postgres.JSONValue)}, ${costUsd})
-    on conflict (kind, key) do nothing`
+    on conflict (kind, key) do update set model = excluded.model, result = excluded.result, cost_usd = excluded.cost_usd, created_at = now()
+    where coalesce((excluded.result->'meta'->>'reader')::int, 1) > coalesce((readings.result->'meta'->>'reader')::int, 1)`
 }
 
 // --- Spending -----------------------------------------------------------------------------------------------

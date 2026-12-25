@@ -55,7 +55,7 @@ run("nightly pre-reads and carrying forward (real Postgres)", () => {
     vi.doMock("@/app/lib/repo", async (orig) => ({
       ...(await orig<typeof import("@/app/lib/repo")>()),
       headCommit: async (ref: { owner: string }) => heads[ref.owner]!,
-      readRepo: async (ref: { owner: string; repo: string }) => { prepared++; return { meta: { owner: ref.owner, repo: ref.repo, description: "", language: "TS", stars: 1, platform: "GitHub", commit: heads[ref.owner] }, files: { "a.ts": "x" }, filePaths: ["a.ts"] } },
+      readRepo: async (ref: { owner: string; repo: string }) => { prepared++; return { meta: { owner: ref.owner, repo: ref.repo, description: "", language: "TS", stars: 1, platform: "GitHub", commit: heads[ref.owner] }, files: { "a.ts": "x" }, filePaths: ["a.ts"], selection: { picked: [{ path: "a.ts", topic: "other" }], unread: [], unreadMore: 0, weights: [], tests: 0 }, partialList: false } },
     }))
     vi.stubGlobal("fetch", async (url: string) => {
       if (String(url).includes("/compare/")) return new Response(JSON.stringify({ status: "ahead", files: compareFiles.map((filename) => ({ filename })) }))
@@ -95,12 +95,22 @@ run("nightly pre-reads and carrying forward (real Postgres)", () => {
     expect(r2).toMatchObject({ carried: 0, submitted: 1 })
   })
 
+  it("a reading by an earlier reader is queued again, at the same commit", async () => {
+    const { db } = await import("@/app/lib/store")
+    await db()!`update igitit.readings set result = result #- '{meta,reader}' where repo = 'github:one/app'`
+    const { runPrereads } = await import("@/app/lib/preread")
+    expect(await runPrereads(["https://github.com/one/app"])).toMatchObject({ current: 0, carried: 0, submitted: 1 })
+    const batch = batches.at(-1)!
+    batch.ended = true
+    expect(await runPrereads(["https://github.com/one/app"])).toMatchObject({ collected: 1, current: 1, submitted: 0 })
+  })
+
   it("a person's own request uses the carried reading and says so", async () => {
     heads = { one: "5".repeat(40) }
     compareFiles = ["CHANGELOG.md"]
     const { analyzeRepo } = await import("@/app/lib/analyze")
     const r = await analyzeRepo("https://github.com/one/app")
     expect(r.stored).toMatchObject({ current: true, commit: "5".repeat(40), carriedFrom: "3".repeat(40) })
-    expect(r.meta.readCommit).toBe("1".repeat(40))
+    expect(r.meta.readCommit).toBe("3".repeat(40))
   })
 })

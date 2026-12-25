@@ -175,7 +175,7 @@ export default function DocsPage() {
               { m: "GET", path: "/api/v1/companies?q=", desc: "A company's public repositories, found by name." },
               { m: "GET", path: "/api/v1/companies?site=example.com", desc: "A company's public repositories, found from its website. Says so when its code is private or none is published." },
               { m: "PAGE", path: "/r/github.com/owner/repo", desc: "A shareable page with the newest stored reading. Opening it never starts a new reading." },
-              { m: "GET", path: "/api/v1/status", desc: "Whether the server can read new code right now: its database, its model account, and today's spending against the daily cap." },
+              { m: "GET", path: "/api/v1/status", desc: "Whether the server can read new code right now: its database, its model account, and today's spending against the daily cap. A failing account is checked again every ten minutes, and each real reading updates the answer at once." },
               { m: "GET", path: "/api/v1/net-owner", desc: "The address your request came from and the network that owns it (number, name, country), for IRIS's Check from outside. Looked up in IPtoASN's public-domain tables on this server; the address is never logged or stored." },
               { m: "POST", path: "/api/v1/verify", desc: "Seals the stored reading of a repository and pins it to IPFS. Body: { \"repo\": \"github.com/owner/repo\" }." },
             ].map((e) => (
@@ -224,7 +224,9 @@ export default function DocsPage() {
   }
 }`} />
             <h3>Stored readings</h3>
-            <p><code>stored</code> is present when the answer came from the store: <code>current</code> is true when it covers the repository's current commit, either read at it or carried forward because nothing that could change the reading was touched since (<code>why</code> says what changed). <code>current: false</code> means an older reading, shown because today's reading budget or this address's fresh readings are used up.</p>
+            <p><code>stored</code> is present when the answer came from the store: <code>current</code> is true when it covers the repository's current commit, either read at it or carried forward because nothing that could change the reading was touched since (<code>why</code> says what changed). <code>current: false</code> means an older reading, shown because today's reading budget or this address's fresh readings are used up. <code>reader</code> appears when an earlier version of the reader made the reading; a fresh one replaces it when the budget allows.</p>
+            <h3>What is read</h3>
+            <p>A reading opens up to 45 files, picked to cover what the project says about itself, what data comes in, what is kept, what leaves, what people can do about it, and how secrets are handled. Long files are trimmed to their opening and the parts that touch people&apos;s data. The model also sees the paths of up to 150 related files it didn&apos;t open. <code>repository.filesRead</code> says how many files were read and <code>repository.reader</code> which version of the reader made it.</p>
             <h3>HAI score</h3>
             <p><code>hai</code> holds the nine pillars of the HAI Standard v1.1, each 1 to 5: I Integrity &amp; Transparency, II Accountability Chain, III Safety &amp; Robustness, IV Equality &amp; Non-Discrimination, V Human Override &amp; Control, VI Use Limits &amp; Proportionality, VII Data Ownership &amp; Empowerment, VIII Independent Audit, IX Human Dignity Across the Full Stack. Add the nine up for the score out of 45. The number stands alone: since December 24, 2026 no page, widget or answer carries a letter grade. Readings made before November 8, 2026 used an earlier set and leave VIII unscored, so theirs is out of 40.</p>
             <h3>Machine learning</h3>
