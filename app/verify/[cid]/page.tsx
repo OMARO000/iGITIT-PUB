@@ -1,5 +1,5 @@
 import { BASE } from "@/app/lib/address"
-import { HAI_PILLARS, haiOf } from "@/app/lib/hai"
+import { HAI_PILLARS, findingText, haiOf } from "@/app/lib/hai"
 import { checkRecord } from "@/app/lib/seal"
 
 interface VerificationDoc {
@@ -26,7 +26,7 @@ interface VerificationDoc {
     dataFlowSummary: string
     modules: { name: string; path: string; description: string; sourceSnippet?: string }[]
     score?: { label: string; verdictLabel: string; pass: boolean; reasoning?: string }[]
-    rescue?: Record<string, { score: number; finding: string }>
+    rescue?: Record<string, { score?: number; finding: string }>
     overallVerdict: string
   }
   verification: {
@@ -85,7 +85,6 @@ function dataColor(type: "collect" | "store" | "send") {
   return S.red
 }
 
-function scoreColor(pass: boolean) { return pass ? S.green : S.red }
 
 export default async function VerifyPage({ params }: { params: Promise<{ cid: string }> }) {
   const resolved = await params
@@ -299,32 +298,20 @@ export default async function VerifyPage({ params }: { params: Promise<{ cid: st
         ))}
       </div>
 
-      {/* ACCOUNTABILITY SCORE */}
-      <div style={{ marginBottom: "8px", fontSize: "11px", letterSpacing: "0.12em", color: S.dim }}>HAI SCORE · 9 PILLARS</div>
+      {/* THE HAI PILLARS, IN WORDS (IRIS decision 558) */}
+      <div style={{ marginBottom: "8px", fontSize: "11px", letterSpacing: "0.12em", color: S.dim }}>HAI STANDARD · 9 PILLARS</div>
       <Card>
-        {sectionLabel(`HAI SCORE · ${repo.owner}/${repo.repo}`)}
+        {sectionLabel(`WHAT THE CODE SHOWS · ${repo.owner}/${repo.repo}`)}
         <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
-          {pillars.map(({ id: k, name }) => { const v = hai[k]!; return (
+          {pillars.map(({ id: k, name }) => (
             <div key={k}>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "7px" }}>
-                <span style={{ fontSize: "15px", color: S.muted, fontWeight: 300 }}>{k}. {name}</span>
-                <span style={{ fontSize: "13px", color: scoreColor(v.score >= 3), letterSpacing: "0.04em" }}>{v.score}/5</span>
-              </div>
-              <div style={{ height: "3px", background: "rgba(255,255,255,0.06)", borderRadius: "2px", overflow: "hidden", marginBottom: "7px" }}>
-                <div style={{ height: "100%", width: `${v.score * 20}%`, background: scoreColor(v.score >= 3), borderRadius: "2px" }} />
-              </div>
-              <div style={{ fontSize: "12px", color: S.dim, lineHeight: 1.6, fontStyle: "italic" }}>{v.finding}</div>
+              <div style={{ fontSize: "15px", color: S.muted, fontWeight: 300, marginBottom: "4px" }}>{k}. {name}</div>
+              <div style={{ fontSize: "12px", color: S.dim, lineHeight: 1.6, fontStyle: "italic" }}>{findingText(hai[k])}</div>
             </div>
-          ) })}
+          ))}
           {!pillars.length && (analysis.score ?? []).map((dim, i) => (
             <div key={i}>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "7px" }}>
-                <span style={{ fontSize: "15px", color: S.muted, fontWeight: 300 }}>{dim.label}</span>
-                <span style={{ fontSize: "13px", color: scoreColor(dim.pass), letterSpacing: "0.04em" }}>{dim.verdictLabel}</span>
-              </div>
-              <div style={{ height: "3px", background: "rgba(255,255,255,0.06)", borderRadius: "2px", overflow: "hidden", marginBottom: dim.reasoning ? "7px" : 0 }}>
-                <div style={{ height: "100%", width: dim.pass ? "85%" : "20%", background: scoreColor(dim.pass), borderRadius: "2px" }} />
-              </div>
+              <div style={{ fontSize: "15px", color: S.muted, fontWeight: 300, marginBottom: "4px" }}>{dim.label}</div>
               {dim.reasoning && <div style={{ fontSize: "12px", color: S.dim, lineHeight: 1.6, fontStyle: "italic" }}>{dim.reasoning}</div>}
             </div>
           ))}

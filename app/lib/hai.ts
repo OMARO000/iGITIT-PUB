@@ -1,7 +1,8 @@
 /**
- * The HAI Standard v1.1 (OMARO PBC): nine pillars, each scored 1 to 5 in a code reading, 45 points in all.
+ * The HAI Standard v1.1 (OMARO PBC): nine pillars, each with what a code reading found, in words.
+ * No numbers (IRIS decision 558): readings made before 2026-12-30 still hold a score, which nothing shows.
  * Readings made before 2026-11-08 used letter keys and a "Resilience" pillar in place of VIII Independent Audit;
- * haiOf maps them onto the standard's numbering and leaves VIII unscored.
+ * haiOf maps them onto the standard's numbering and leaves VIII out.
  */
 export const HAI_PILLARS = [
   { id: "I", name: "Integrity & Transparency" },
@@ -15,22 +16,18 @@ export const HAI_PILLARS = [
   { id: "IX", name: "Human Dignity Across the Full Stack" },
 ] as const
 
-export type PillarScore = { score: number; finding: string }
+export type PillarFinding = { score?: number; finding: string }
 const LEGACY: Record<string, string> = { I: "I", A: "II", S: "III", E: "IV", C: "V", U: "VI", E2: "VII", D: "IX" }
 
-/** The reading's pillar scores keyed I to IX, from either form. */
-export function haiOf(analysis: Record<string, unknown>): Record<string, PillarScore> {
-  const hai = analysis.hai as Record<string, PillarScore> | undefined
+/** The reading's pillars keyed I to IX, from either form. */
+export function haiOf(analysis: Record<string, unknown>): Record<string, PillarFinding> {
+  const hai = analysis.hai as Record<string, PillarFinding> | undefined
   if (hai && typeof hai === "object") return hai
-  const old = analysis.rescue as Record<string, PillarScore> | undefined
-  const out: Record<string, PillarScore> = {}
+  const old = analysis.rescue as Record<string, PillarFinding> | undefined
+  const out: Record<string, PillarFinding> = {}
   if (old && typeof old === "object") for (const [k, v] of Object.entries(old)) if (LEGACY[k] && v) out[LEGACY[k]] = v
   return out
 }
 
-/** The total over the pillars scored, and the most it could be: 45 when all nine are. The number stands alone, with no
- *  letter (IRIS decision 508). Readings from before 2026-11-08 have no pillar VIII, so theirs is out of 40. */
-export function haiTotal(scores: Record<string, PillarScore>): { total: number; max: number } {
-  const vals = HAI_PILLARS.map((p) => scores[p.id]?.score).filter((n): n is number => typeof n === "number")
-  return { total: vals.reduce((a, b) => a + b, 0), max: vals.length * 5 }
-}
+/** What the reading found for a pillar, in words. Older readings said a pillar was "held at" a number; that part goes. */
+export const findingText = (v: PillarFinding | undefined): string => (v?.finding ?? "").replace(/\s*;\s*pillar held at[^.]*/gi, "").trim()

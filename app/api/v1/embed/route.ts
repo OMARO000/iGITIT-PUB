@@ -51,8 +51,6 @@ export async function GET(req: NextRequest) {
     return e;
   }
 
-  function scoreColor(pass) { return pass ? styles.green : styles.red; }
-
   function dataColor(type) {
     if (type === 'collect') return styles.blue;
     if (type === 'store') return styles.green;
@@ -122,37 +120,28 @@ export async function GET(req: NextRequest) {
         wrap.appendChild(section);
       }
 
-      // HAI SCORE: the 9 pillars, each 1 to 5
+      // The 9 HAI pillars: what the code shows, in words
       var NAMES = { I: 'Integrity & Transparency', II: 'Accountability Chain', III: 'Safety & Robustness', IV: 'Equality & Non-Discrimination', V: 'Human Override & Control', VI: 'Use Limits & Proportionality', VII: 'Data Ownership & Empowerment', VIII: 'Independent Audit', IX: 'Human Dignity Across the Full Stack' };
       var LEGACY = { I: 'I', A: 'II', S: 'III', E: 'IV', C: 'V', U: 'VI', E2: 'VII', D: 'IX' };
       var rescue = analysis.hai || {};
       if (!analysis.hai && analysis.rescue) Object.keys(analysis.rescue).forEach(function(k) { if (LEGACY[k]) rescue[LEGACY[k]] = analysis.rescue[k]; });
-      var keys = Object.keys(NAMES).filter(function(k) { return rescue[k] && typeof rescue[k].score === 'number'; });
+      var keys = Object.keys(NAMES).filter(function(k) { return rescue[k] && rescue[k].finding; });
       if (keys.length) {
-        var total = keys.reduce(function(n, k) { return n + rescue[k].score; }, 0);
-        var scoreSection = el('div', 'padding:20px;border-bottom:1px solid ' + styles.border + ';');
+        var haiSection = el('div', 'padding:20px;border-bottom:1px solid ' + styles.border + ';');
         var sTitle = el('div', 'font-size:10px;letter-spacing:0.12em;color:' + styles.muted + ';margin-bottom:14px;');
-        sTitle.textContent = 'HAI SCORE · ' + total + ' / ' + (keys.length * 5);
-        scoreSection.appendChild(sTitle);
+        sTitle.textContent = 'HAI STANDARD · WHAT THE CODE SHOWS';
+        haiSection.appendChild(sTitle);
         keys.forEach(function(k) {
-          var sc = rescue[k].score;
-          var good = sc >= 4;
           var row = el('div', 'margin-bottom:10px;');
-          var rowTop = el('div', 'display:flex;justify-content:space-between;margin-bottom:5px;');
-          var dimLabel = el('span', 'font-size:12px;color:' + styles.muted + ';font-weight:300;');
+          var dimLabel = el('div', 'font-size:12px;color:' + styles.muted + ';font-weight:300;');
           dimLabel.textContent = NAMES[k];
-          var dimVerdict = el('span', 'font-size:11px;color:' + scoreColor(good) + ';');
-          dimVerdict.textContent = sc + ' / 5';
-          rowTop.appendChild(dimLabel);
-          rowTop.appendChild(dimVerdict);
-          row.appendChild(rowTop);
-          var track = el('div', 'height:2px;background:rgba(128,128,128,0.15);border-radius:2px;overflow:hidden;');
-          var fill = el('div', 'height:100%;width:' + (sc * 20) + '%;background:' + scoreColor(good) + ';border-radius:2px;');
-          track.appendChild(fill);
-          row.appendChild(track);
-          scoreSection.appendChild(row);
+          var dimFinding = el('div', 'font-size:13px;line-height:1.6;color:' + styles.text + ';');
+          dimFinding.textContent = String(rescue[k].finding).replace(/\\s*;\\s*pillar held at[^.]*/gi, '');
+          row.appendChild(dimLabel);
+          row.appendChild(dimFinding);
+          haiSection.appendChild(row);
         });
-        wrap.appendChild(scoreSection);
+        wrap.appendChild(haiSection);
       }
     }
 

@@ -216,7 +216,7 @@ export default function DocsPage() {
     "dataItems": [{ "type": "collect", "label": "Phone number", "description": "…", "sourceLine": "…" }],
     "dataFlowSummary": "…",
     "modules": [{ "name": "…", "path": "…", "description": "…", "sourceSnippet": "…" }],
-    "hai": { "I": { "score": 4, "finding": "…" }, "II": { "score": 3, "finding": "…" }, "VIII": { "score": 2, "finding": "…" } },
+    "hai": { "I": { "finding": "…" }, "II": { "finding": "…" }, "VIII": { "finding": "…" } },
     "ml": { "detected": true, "summary": "…", "models": [{ "name": "…", "use": "…", "huggingFace": "owner/model", "hub": { "cardPresent": true, "license": "apache-2.0", "task": "text-classification", "url": "https://huggingface.co/owner/model" } }], "modelCard": { "present": false, "gaps": "…" }, "cards": [{ "kind": "model", "id": "owner/model", "source": "https://huggingface.co/owner/model", "found": true, "summary": "5 of 7 points stated, 1 missing.", "points": { "intendedUse": { "state": "stated", "quote": "…" }, "outOfScope": { "state": "missing" }, "trainingData": { "state": "vague", "quote": "…", "note": "No dataset named" }, "evaluation": { "state": "stated", "byGroup": false, "quote": "…" }, "limitations": { "state": "vague", "note": "Boilerplate: names no specific limit or group" }, "license": { "state": "stated", "note": "apache-2.0" }, "baseModel": { "state": "stated", "note": "owner/base" } }, "againstCode": ["…"], "files": [{ "file": "pytorch_model.bin", "format": "bin (PyTorch pickle)", "runsCode": "likely", "why": "…" }] }], "haiFacts": ["…"] },
     "uxEthics": { "signals": [{ "pattern": "pre-checked-consent", "description": "…", "severity": "high" }], "summary": "…" },
     "platformContext": "…",
@@ -227,8 +227,8 @@ export default function DocsPage() {
             <p><code>stored</code> is present when the answer came from the store: <code>current</code> is true when it covers the repository's current commit, either read at it or carried forward because nothing that could change the reading was touched since (<code>why</code> says what changed). <code>current: false</code> means an older reading, shown because today's reading budget or this address's fresh readings are used up. <code>reader</code> appears when an earlier version of the reader made the reading; a fresh one replaces it when the budget allows.</p>
             <h3>What is read</h3>
             <p>A reading opens up to 45 files, picked to cover what the project says about itself, what data comes in, what is kept, what leaves, what people can do about it, and how secrets are handled. Long files are trimmed to their opening and the parts that touch people&apos;s data. The model also sees the paths of up to 150 related files it didn&apos;t open. <code>repository.filesRead</code> says how many files were read and <code>repository.reader</code> which version of the reader made it.</p>
-            <h3>HAI score</h3>
-            <p><code>hai</code> holds the nine pillars of the HAI Standard v1.1, each 1 to 5: I Integrity &amp; Transparency, II Accountability Chain, III Safety &amp; Robustness, IV Equality &amp; Non-Discrimination, V Human Override &amp; Control, VI Use Limits &amp; Proportionality, VII Data Ownership &amp; Empowerment, VIII Independent Audit, IX Human Dignity Across the Full Stack. Add the nine up for the score out of 45. The number stands alone: since December 24, 2026 no page, widget or answer carries a letter grade. Readings made before November 8, 2026 used an earlier set and leave VIII unscored, so theirs is out of 40.</p>
+            <h3>HAI Standard</h3>
+            <p><code>hai</code> holds the nine pillars of the HAI Standard v1.1, each with a one-sentence <code>finding</code> of what the code shows: I Integrity &amp; Transparency, II Accountability Chain, III Safety &amp; Robustness, IV Equality &amp; Non-Discrimination, V Human Override &amp; Control, VI Use Limits &amp; Proportionality, VII Data Ownership &amp; Empowerment, VIII Independent Audit, IX Human Dignity Across the Full Stack. There are no scores: since December 30, 2026 no page, widget or new reading carries a number for a pillar or a total. Older stored readings still hold a <code>score</code> field; ignore it. Readings made before November 8, 2026 used an earlier set and leave VIII out.</p>
             <h3>Machine learning</h3>
             <p><code>ml</code> says whether the code trains, loads or calls a machine learning model, lists each model, adds Hugging Face&apos;s public facts for models loaded from there, and says whether a model card exists and what it leaves out.</p>
           </Section>
@@ -249,7 +249,7 @@ export default function DocsPage() {
             <div style={{ borderTop: `1px solid ${S.border}`, marginBottom: "20px" }}>
               <Param name="repo" type="string" required desc="Repository URL or owner/repo shorthand" />
               <Param name="theme" type="string" desc='"dark" (default) or "light", to match your site' />
-              <Param name="compact" type="boolean" desc='"true" renders a minimal badge-style widget with just the score. Default: false' />
+              <Param name="compact" type="boolean" desc='"true" renders a minimal badge-style widget with just the verdict. Default: false' />
             </div>
 
             <h3>Light theme</h3>
@@ -311,8 +311,8 @@ const data = await response.json();
 
 if (data.ok) {
   console.log(data.analysis.overallVerdict);
-  for (const [pillar, { score, finding }] of Object.entries(data.analysis.hai)) {
-    console.log(pillar, score + '/5', finding);
+  for (const [pillar, { finding }] of Object.entries(data.analysis.hai)) {
+    console.log(pillar, finding);
   }
 }`} />
 
@@ -364,7 +364,7 @@ https.get(url, (res) => {
                   "Regulators: batch analyze all software used by regulated entities",
                   "Open source maintainers: embed transparency analysis directly in your docs",
                   "Compliance teams: add these readings to internal review pipelines",
-                  "Researchers: build datasets of software accountability scores across industries",
+                  "Researchers: build datasets of software accountability findings across industries",
                 ].map((item, i) => (
                   <div key={i} style={{ display: "flex", gap: "12px" }}>
                     <span style={{ color: S.slate, flexShrink: 0 }}>→</span>

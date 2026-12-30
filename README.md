@@ -1,6 +1,6 @@
 # iGITIT-PUB: the server behind "Read the code" in IRIS
 
-Plain-language readings of public code repositories (GitHub, GitLab, Codeberg, Radicle) for journalists, regulators, researchers and the public: what the software does, the data it collects, stores and sends, any machine learning and its model card, its score on the HAI Standard's nine pillars, dark patterns, license and the organization behind it. Compare two repositories, read a plain-language changelog, share a reading, and seal one with a verifiable SHA-256 record pinned to IPFS.
+Plain-language readings of public code repositories (GitHub, GitLab, Codeberg, Radicle) for journalists, regulators, researchers and the public: what the software does, the data it collects, stores and sends, any machine learning and its model card, what the code shows on each of the HAI Standard's nine pillars, dark patterns, license and the organization behind it. Compare two repositories, read a plain-language changelog, share a reading, and seal one with a verifiable SHA-256 record pinned to IPFS.
 
 Governed by OMARO Public Benefit Corporation. IRIS by OMARO, the Firefox add-on, calls this server when a person asks it to read a repository. The server holds the public API, the verification records, shareable reading pages and the API documentation, all under `/iris/code`. "iGITit" is the internal name of this part of IRIS.
 

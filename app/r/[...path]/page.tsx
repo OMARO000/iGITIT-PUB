@@ -3,7 +3,7 @@
  * repository and never starts a new one, so a shared link costs nothing however often it's opened.
  */
 import type { Metadata } from "next"
-import { HAI_PILLARS, haiTotal, haiOf } from "@/app/lib/hai"
+import { HAI_PILLARS, findingText, haiOf } from "@/app/lib/hai"
 import { parseRepo, repoKey } from "@/app/lib/repo"
 import { latestReading } from "@/app/lib/store"
 
@@ -48,7 +48,7 @@ export default async function SharedReading({ params }: Props) {
   if (!stored) return shell(<><h1 style={{ fontSize: 24, margin: "16px 0" }}>{a}</h1><p style={{ color: C.muted }}>IRIS hasn&apos;t read this repository yet. Open it in Firefox with IRIS and choose &quot;Read the code&quot;.</p></>)
 
   const an = stored.result.analysis, m = stored.result.meta
-  const hai = haiOf(an), g = haiTotal(hai)
+  const hai = haiOf(an)
   const overview = (an.overview as { title: string; content: string }[] | undefined) ?? []
   const items = (an.dataItems as { type: "collect" | "store" | "send"; label: string; description: string }[] | undefined) ?? []
   const signals = ((an.uxEthics as { signals?: { pattern: string; description: string; severity: string }[] } | undefined)?.signals) ?? []
@@ -64,8 +64,8 @@ export default async function SharedReading({ params }: Props) {
       {items.map((d, i) => <p key={i} style={{ margin: "0 0 10px", lineHeight: 1.6 }}><span style={{ color: C[d.type] ?? C.muted, fontSize: 11, marginRight: 8 }}>{d.type.toUpperCase()}</span><strong>{d.label}</strong>: {d.description}</p>)}
       {typeof an.dataFlowSummary === "string" && <p style={{ color: C.muted, lineHeight: 1.6 }}>{an.dataFlowSummary}</p>}
     </Section>
-    <Section title={g.max ? `HAI STANDARD · ${g.total} OF ${g.max}` : "HAI STANDARD"}>
-      {HAI_PILLARS.map((p) => { const v = hai[p.id]; return v ? <p key={p.id} style={{ margin: "0 0 10px", lineHeight: 1.6 }}><strong>{p.id}. {p.name}: {v.score}/5.</strong> <span style={{ color: C.muted }}>{v.finding}</span></p> : <p key={p.id} style={{ margin: "0 0 10px", color: C.dim }}>{p.id}. {p.name}: not scored in this reading.</p> })}
+    <Section title="HAI STANDARD · WHAT THE CODE SHOWS">
+      {HAI_PILLARS.map((p) => { const v = hai[p.id]; return v ? <p key={p.id} style={{ margin: "0 0 10px", lineHeight: 1.6 }}><strong>{p.id}. {p.name}.</strong> <span style={{ color: C.muted }}>{findingText(v)}</span></p> : <p key={p.id} style={{ margin: "0 0 10px", color: C.dim }}>{p.id}. {p.name}: this reading says nothing about it.</p> })}
     </Section>
     {ml && <Section title="MACHINE LEARNING">
       <p style={{ lineHeight: 1.6 }}>{ml.summary ?? (ml.detected ? "Machine learning found." : "No machine learning found in the files read.")}</p>

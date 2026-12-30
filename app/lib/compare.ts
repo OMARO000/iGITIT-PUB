@@ -2,7 +2,7 @@
  * Compare: two repositories side by side, written by the model. Takes two analyses the server made itself
  * (analyzeRepo), so nothing a browser sends reaches the model. Stored by the two readings' contents.
  */
-import { HAI_PILLARS, haiOf } from "./hai"
+import { HAI_PILLARS, findingText, haiOf } from "./hai"
 import { createHash } from "node:crypto"
 import type { AnalysisResult } from "./analyze"
 import { callModelJson } from "./model"
@@ -43,10 +43,10 @@ You always respond with a valid JSON object:
       "verdict": "How do the license terms differ? Who benefits from each?"
     },
     {
-      "title": "ACCOUNTABILITY SCORE COMPARISON",
+      "title": "ACCOUNTABILITY",
       "leftSummary": "Summary of repo A's accountability strengths and gaps",
       "rightSummary": "Summary of repo B's accountability strengths and gaps",
-      "verdict": "Which scores better overall and why?"
+      "verdict": "Where does each one do better, and why?"
     }
   ],
   "overallWinner": {
@@ -60,7 +60,7 @@ You always respond with a valid JSON object:
   "forJournalists": "2-3 sentences on what a journalist or regulator should pay most attention to when comparing these two codebases"
 }
 
-Write scores as numbers only (a pillar out of 5, the total out of 45). Never give a letter grade.`
+Never give a score, number out of something, or letter grade.`
 
   const summarize = (a: {
     meta: { owner: string; repo: string; platform?: string; language: string; stars: number; license?: string | null }
@@ -68,7 +68,7 @@ Write scores as numbers only (a pillar out of 5, the total out of 45). Never giv
     dataItems: { type: string; label: string; description: string }[]
     dataFlowSummary: string
     score?: { label: string; verdictLabel: string; pass: boolean; reasoning?: string }[]
-    rescue?: Record<string, { score: number; finding: string }>
+    rescue?: Record<string, { score?: number; finding: string }>
     overallVerdict: string
   }) => `
 REPO: ${a.meta.owner}/${a.meta.repo}
@@ -85,8 +85,8 @@ ${a.dataItems.map((d: { type: string; label: string; description: string }) => `
 
 DATA FLOW: ${a.dataFlowSummary}
 
-HAI SCORE (9 pillars, 1-5 each):
-${Object.keys(haiOf(a as unknown as Record<string, unknown>)).length ? HAI_PILLARS.filter((p) => haiOf(a as unknown as Record<string, unknown>)[p.id]).map((p) => { const v = haiOf(a as unknown as Record<string, unknown>)[p.id]!; return `${p.id} ${p.name}: ${v.score}/5. ${v.finding}` }).join("\n")
+HAI STANDARD (9 pillars, what the code shows):
+${Object.keys(haiOf(a as unknown as Record<string, unknown>)).length ? HAI_PILLARS.filter((p) => haiOf(a as unknown as Record<string, unknown>)[p.id]).map((p) => { const v = haiOf(a as unknown as Record<string, unknown>)[p.id]!; return `${p.id} ${p.name}: ${findingText(v)}` }).join("\n")
 : (a.score ?? []).map((s: { label: string; verdictLabel: string; reasoning?: string }) => `${s.label}: ${s.verdictLabel}${s.reasoning ? ` — ${s.reasoning}` : ""}`).join("\n")}
 
 OVERALL VERDICT: ${a.overallVerdict}
